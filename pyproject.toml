@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "exchangerates-dev-haystack"
+dynamic = ["version"]
+description = "Haystack components and an Agent toolset for the exchangerates.dev currency rates API."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Lavrox" }]
+keywords = ["haystack", "haystack-ai", "agent", "tool", "currency", "exchange-rates", "fx", "exchangerates.dev"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial",
+]
+dependencies = [
+    "haystack-ai>=2.20",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "requests-mock>=1.11"]
+dev = ["ruff==0.17.8", "mypy==2.5.0", "types-requests"]
+
+[project.urls]
+Homepage = "https://exchangerates.dev"
+Documentation = "https://exchangerates.dev/docs/"
+Source = "https://github.com/lavrox/exchangerates-integration-haystack"
+Issues = "https://github.com/lavrox/exchangerates-integration-haystack/issues"
+
+[tool.hatch.version]
+path = "src/haystack_integrations/tools/exchangerates_dev/__about__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/haystack_integrations"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples", "README.md", "LICENSE", "CHANGELOG.md", "integration.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
