@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from haystack.components.agents import Agent
 from haystack.core.component import component
 from haystack.dataclasses import ChatMessage, ToolCall
@@ -71,3 +72,27 @@ def test_agent_gets_the_api_error_as_the_tool_result(requests_mock):
     )
     result = agent.run(messages=[ChatMessage.from_user("Rates for ZZZ?")])
     assert "invalid_asset" in result["last_message"].text and KEY not in result["last_message"].text
+
+
+def test_toolset_survives_a_round_trip_inside_a_tool_invoker():
+    # An Agent or ToolInvoker reads a single toolset back from {"type", "data"}; the key must not be written.
+    tools_module = pytest.importorskip("haystack.components.tools")
+    invoker = tools_module.ToolInvoker(tools=ExchangeratesDevToolset(timeout=9))
+    data = invoker.to_dict()
+    assert KEY not in json.dumps(data)
+    again = tools_module.ToolInvoker.from_dict(data)
+    assert {t.name for t in again.tools} == {"get_exchange_rates", "convert_currency", "get_rate_history"}
+
+
+def test_toolset_survives_an_agent_round_trip(monkeypatch):
+    # The form shown in the README: tools=ExchangeratesDevToolset(), saved and loaded with a real chat generator.
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-openai-key")
+    try:
+        from haystack.components.generators.chat import OpenAIChatGenerator
+    except ImportError:  # haystack-ai 2.20 needs httpx, which it does not declare
+        pytest.skip("OpenAIChatGenerator cannot be imported here")
+    agent = Agent(chat_generator=OpenAIChatGenerator(), tools=ExchangeratesDevToolset())
+    data = agent.to_dict()
+    assert KEY not in json.dumps(data)
+    again = Agent.from_dict(data)
+    assert len(list(again.tools)) == 3

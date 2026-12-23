@@ -61,7 +61,7 @@ def test_converter(requests_mock):
         **ok({"from": "USD", "to": "EUR", "amount": 100, "rate": 0.9355, "result": 93.55, "as_of": "d"}),
     )
     out = ExchangeratesDevConverter().run(amount=100, from_currency="usd", to_currency="eur")
-    assert out == {"result": 93.55, "rate": 0.9355, "as_of": "d"}
+    assert out == {"result": 93.55, "rate": 0.9355, "as_of": "d", "fallback_dates": {}}
     assert m.last_request.qs == {}
 
 
@@ -283,6 +283,60 @@ def test_key_whitespace_is_trimmed(monkeypatch, requests_mock):
 
 def test_unsendable_key_fails_at_once_without_leaking_it(monkeypatch):
     monkeypatch.setenv("EXCHANGERATES_API_KEY", "key\u201cwith-curly-quote")
-    with pytest.raises(ExchangeratesDevError, match="cannot be sent") as e:
+    with pytest.raises(ExchangeratesDevError, match="stray characters") as e:
         ExchangeratesDevRates().run(base_currency="USD")
     assert "with-curly" not in str(e.value)
+
+
+def test_converter_passes_fallback_dates_on(requests_mock):
+    requests_mock.get(
+        f"{API}/v1/convert/USD/EUR/10",
+        **ok({"rate": 0.93, "result": 9.3, "as_of": "2026-12-20T00:00:00Z", "fallback_dates": {"to": "2026-12-18"}}),
+    )
+    out = ExchangeratesDevConverter().run(amount=10, from_currency="USD", to_currency="EUR", date="2026-12-20")
+    assert out["fallback_dates"] == {"to": "2026-12-18"}
+
+
+def test_error_class_is_exported():
+    from haystack_integrations.tools.exchangerates_dev import ExchangeratesDevError as Exported
+
+    assert Exported is ExchangeratesDevError
+
+
+def test_none_in_symbols_is_skipped():
+    assert normalise_symbols(["EUR", None, " gbp "]) == "EUR,GBP"
+
+
+@pytest.mark.parametrize("value", ["", " ", ".", ".."])
+def test_empty_and_dot_segments_are_refused(requests_mock, value):
+    with pytest.raises(ExchangeratesDevError, match="not a valid"):
+        ExchangeratesDevConverter().run(amount=5, from_currency=value, to_currency="EUR")
+    assert requests_mock.call_count == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", float("nan"), float("inf")])
+def test_non_finite_amounts_are_refused(value):
+    with pytest.raises(ExchangeratesDevError, match="not an amount"):
+        amount_text(value)
+
+
+def test_retry_after_nan_falls_back_to_the_default_wait(requests_mock, monkeypatch):
+    waits = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    requests_mock.get(
+        f"{API}/v1/rates/latest/USD",
+        [
+            {"status_code": 429, "headers": {"Retry-After": "nan"}, "json": {}},
+            {"status_code": 200, "json": {"success": True, "data": {"rates": {}}}},
+        ],
+    )
+    ExchangeratesDevRates().run(base_currency="USD")
+    assert waits == [60.0]
+
+
+def test_key_with_a_line_break_inside_never_enters_an_exception_chain(monkeypatch):
+    monkeypatch.setenv("EXCHANGERATES_API_KEY", "abc\ndef-secret-part")
+    with pytest.raises(ExchangeratesDevError) as e:
+        ExchangeratesDevRates().run(base_currency="USD")
+    chain = repr(e.value) + repr(e.value.__context__) + repr(e.value.__cause__)
+    assert "secret-part" not in chain

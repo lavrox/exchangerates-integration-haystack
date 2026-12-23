@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from haystack import default_from_dict, default_to_dict
+from haystack.core.serialization import generate_qualified_class_name
 from haystack.tools import ComponentTool, Tool, Toolset
 from haystack.utils import Secret, deserialize_secrets_inplace
 
@@ -44,7 +44,8 @@ class ExchangeratesDevToolset(Toolset):
                 name="get_exchange_rates",
                 description=(
                     "Get the latest exchange rates of a base currency, or its rates on a past day. "
-                    "Returns how many units of each currency one unit of the base currency buys."
+                    "Returns how many units of each currency one unit of the base currency buys. "
+                    "Pass symbols unless you need every currency: without it the reply lists all of them."
                 ),
             ),
             ComponentTool(
@@ -67,9 +68,18 @@ class ExchangeratesDevToolset(Toolset):
         super().__init__(tools=tools)
 
     def to_dict(self) -> dict[str, Any]:
-        return default_to_dict(self, api_key=self.api_key.to_dict(), timeout=self.timeout, max_retries=self.max_retries)
+        # A toolset inside an Agent or ToolInvoker is read back from {"type", "data"}; the key is not written.
+        return {
+            "type": generate_qualified_class_name(type(self)),
+            "data": {
+                "api_key": self.api_key.to_dict(),
+                "timeout": self.timeout,
+                "max_retries": self.max_retries,
+            },
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ExchangeratesDevToolset:
-        deserialize_secrets_inplace(data["init_parameters"], keys=["api_key"])
-        return default_from_dict(cls, data)
+        inner = dict(data.get("data", {}))
+        deserialize_secrets_inplace(inner, keys=["api_key"])
+        return cls(**inner)

@@ -25,7 +25,7 @@ def normalise_symbols(symbols: str | Iterable[str] | None) -> str | None:
     if symbols is None:
         return None
     items = symbols.split(",") if isinstance(symbols, str) else list(symbols)
-    codes = [str(s).strip().upper() for s in items if str(s).strip()]
+    codes = [str(s).strip().upper() for s in items if s is not None and str(s).strip()]
     return ",".join(codes) or None
 
 
@@ -35,14 +35,20 @@ def code(value: str) -> str:
 
 
 def seg(value: object) -> str:
-    """One URL path segment, so a value cannot add path or query parts."""
-    return quote(str(value).strip(), safe="")
+    """One URL path segment, so a value cannot add path or query parts. Empty, ``.`` and ``..`` are refused."""
+    text = str(value).strip()
+    if text in ("", ".", ".."):
+        raise ExchangeratesDevError(f"{text!r} is not a valid currency code, date or amount.")
+    return quote(text, safe="")
 
 
 def amount_text(amount: float | int | str) -> str:
     """Write an amount for the URL without exponent notation: 1234567.5 stays ``1234567.5``."""
     try:
-        text = format(Decimal(str(amount).strip()), "f")
+        number = Decimal(str(amount).strip())
+        if not number.is_finite():
+            raise InvalidOperation
+        text = format(number, "f")
     except InvalidOperation:
         raise ExchangeratesDevError(f"{amount!r} is not an amount of money.") from None
     return text.rstrip("0").rstrip(".") if "." in text else text
@@ -52,12 +58,18 @@ class ExchangeratesDevClient:
     """Sends the API key in the ``X-API-Key`` header, retries 429, 5xx and network errors."""
 
     def __init__(self, api_key: str, timeout: float = 30, max_retries: int = 5) -> None:
-        if not api_key or not api_key.strip():
+        api_key = (api_key or "").strip()
+        if not api_key:
             raise ExchangeratesDevError("exchangerates.dev needs an API key. Create one at https://exchangerates.dev.")
+        if not api_key.isascii() or not api_key.isprintable() or " " in api_key:
+            raise ExchangeratesDevError(
+                "The exchangerates.dev API key has spaces, line breaks or stray characters. "
+                "Copy it again from your account."
+            )
         self._timeout = timeout
         self._max_retries = max_retries
         self._session = requests.Session()
-        self._session.headers["X-API-Key"] = api_key.strip()
+        self._session.headers["X-API-Key"] = api_key
         self._session.headers["Accept"] = "application/json"
 
     def get(self, path: str, params: dict[str, Any] | None = None, max_retries: int | None = None) -> dict[str, Any]:
@@ -110,6 +122,8 @@ class ExchangeratesDevClient:
         try:
             seconds = float(retry_after) if retry_after is not None else default
         except ValueError:
+            seconds = default
+        if seconds != seconds:  # "nan"
             seconds = default
         time.sleep(max(0.0, min(seconds, _MAX_WAIT_SECONDS)))
 

@@ -1,4 +1,4 @@
-"""Fetch a live rate and convert an amount in a Haystack Pipeline. Needs only EXCHANGERATES_API_KEY."""
+"""Fetch the latest rates and convert an amount in a Haystack Pipeline. Needs only EXCHANGERATES_API_KEY."""
 
 from haystack import Pipeline
 

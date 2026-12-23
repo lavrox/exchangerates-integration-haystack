@@ -87,7 +87,7 @@ class ExchangeratesDevRates(_Base):
 class ExchangeratesDevConverter(_Base):
     """Convert an amount between two currencies with exchangerates.dev."""
 
-    @component.output_types(result=float, rate=float, as_of=str)
+    @component.output_types(result=float, rate=float, as_of=str, fallback_dates=dict)
     def run(
         self,
         amount: float,
@@ -101,13 +101,20 @@ class ExchangeratesDevConverter(_Base):
         :param from_currency: Three-letter code of the currency the amount is in, for example "USD".
         :param to_currency: Three-letter code of the currency to convert to, for example "EUR".
         :param date: A past day as YYYY-MM-DD to convert at that day's rate. Leave out for the latest rate.
-        :returns: ``result`` (the converted amount), ``rate`` used, and ``as_of`` (the date of the rate).
+        :returns: ``result`` (the converted amount), ``rate`` used, ``as_of`` (a timestamp at 00:00 UTC), and
+            ``fallback_dates``. When a currency has no rate on ``as_of`` (a weekend, for example), its entry
+            (``from`` or ``to``) holds the earlier day the rate is really from.
         """
         data = self._get_client().get(
             f"/v1/convert/{code(from_currency)}/{code(to_currency)}/{seg(amount_text(amount))}",
             {"date": str(date).strip() if date else None},
         )
-        return {"result": data["result"], "rate": data["rate"], "as_of": data.get("as_of", "")}
+        return {
+            "result": data["result"],
+            "rate": data["rate"],
+            "as_of": data.get("as_of", ""),
+            "fallback_dates": data.get("fallback_dates", {}),
+        }
 
 
 @component
