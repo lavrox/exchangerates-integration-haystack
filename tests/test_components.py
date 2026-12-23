@@ -314,8 +314,8 @@ def test_empty_and_dot_segments_are_refused(requests_mock, value):
     assert requests_mock.call_count == 0
 
 
-@pytest.mark.parametrize("value", ["nan", "inf", "-inf", float("nan"), float("inf")])
-def test_non_finite_amounts_are_refused(value):
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", float("nan"), float("inf"), "1e999999999", "9" * 41, 1e31])
+def test_non_finite_or_absurd_amounts_are_refused(value):
     with pytest.raises(ExchangeratesDevError, match="not an amount"):
         amount_text(value)
 

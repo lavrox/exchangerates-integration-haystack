@@ -45,8 +45,10 @@ def seg(value: object) -> str:
 def amount_text(amount: float | int | str) -> str:
     """Write an amount for the URL without exponent notation: 1234567.5 stays ``1234567.5``."""
     try:
-        number = Decimal(str(amount).strip())
-        if not number.is_finite():
+        raw = str(amount).strip()
+        number = Decimal(raw)
+        # A huge exponent such as 1e999999999 would make format() build a gigabyte string.
+        if len(raw) > 40 or not number.is_finite() or number.adjusted() > 30:
             raise InvalidOperation
         text = format(number, "f")
     except InvalidOperation:
