@@ -11,6 +11,9 @@ from urllib.parse import quote
 import requests
 
 BASE_URL = "https://api.exchangerates.dev"
+# The API rounds to 6 places unless asked for more, which leaves the rate of a low-value base currency
+# (0.000035 for VND to EUR) with one or two significant digits.
+DECIMAL_PLACES = 12
 _MAX_429_RETRIES = 2
 _BURST_WAIT_SECONDS = 60.0
 _MAX_WAIT_SECONDS = 60.0

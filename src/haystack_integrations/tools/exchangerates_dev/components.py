@@ -7,7 +7,7 @@ from typing import Any
 from haystack import component, default_from_dict, default_to_dict
 from haystack.utils import Secret, deserialize_secrets_inplace
 
-from ._client import ExchangeratesDevClient, amount_text, code, normalise_symbols, seg
+from ._client import DECIMAL_PLACES, ExchangeratesDevClient, amount_text, code, normalise_symbols, seg
 
 DEFAULT_API_KEY = Secret.from_env_var("EXCHANGERATES_API_KEY")
 
@@ -70,7 +70,7 @@ class ExchangeratesDevRates(_Base):
         """
         client = self._get_client()
         base = code(base_currency)
-        params = {"symbols": normalise_symbols(symbols)}
+        params = {"symbols": normalise_symbols(symbols), "decimal_places": DECIMAL_PLACES}
         if date:
             data = client.get(f"/v1/rates/historical/{base}/{seg(date)}", params)
         else:
@@ -107,7 +107,7 @@ class ExchangeratesDevConverter(_Base):
         """
         data = self._get_client().get(
             f"/v1/convert/{code(from_currency)}/{code(to_currency)}/{seg(amount_text(amount))}",
-            {"date": str(date).strip() if date else None},
+            {"date": str(date).strip() if date else None, "decimal_places": DECIMAL_PLACES},
         )
         return {
             "result": data["result"],
@@ -143,6 +143,11 @@ class ExchangeratesDevTimeSeries(_Base):
             raise ValueError("symbols must hold 1 to 10 currency codes for a time series.")
         data = self._get_client().get(
             f"/v1/rates/timeseries/{code(base_currency)}",
-            {"start_date": str(from_date).strip(), "end_date": str(to_date).strip(), "symbols": codes},
+            {
+                "start_date": str(from_date).strip(),
+                "end_date": str(to_date).strip(),
+                "symbols": codes,
+                "decimal_places": DECIMAL_PLACES,
+            },
         )
         return {"base": data.get("base", code(base_currency)), "rates": data.get("rates", {})}

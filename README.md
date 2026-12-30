@@ -76,7 +76,7 @@ print(result["last_message"].text)
 - **Weekends and holidays.** A past `date` comes back as `as_of` (a timestamp at 00:00 UTC) even when the market was closed; currencies whose rate is from an earlier day are listed in `fallback_dates` (in a conversion, under `from` and `to`). In a time series, days without a rate are left out.
 - **Requests.** Every successful call counts as one request against your plan, however much data it returns. Errors never count. See the pricing page on [exchangerates.dev](https://exchangerates.dev) for what each plan allows.
 - **Errors and retries.** A failed call raises `ExchangeratesDevError` (import it from `haystack_integrations.tools.exchangerates_dev`) with the API's error code and message, for example `exchangerates.dev HTTP 400 invalid_asset: ...`. HTTP 5xx and network errors are retried up to 5 times (`max_retries`), waiting 1, 2, 4... seconds. A 429 is retried at most twice, waiting for `Retry-After` if the reply has one and otherwise 60 seconds, because the burst limit is a one-minute window; a 429 that says the daily quota is spent is not retried. No wait is longer than 60 seconds. Other 4xx errors are not retried. Redirects are not followed. A missing `EXCHANGERATES_API_KEY` and a time series with 0 or more than 10 currencies raise `ValueError`.
-- **Floats.** Rates are JSON numbers with the API's default of 6 decimal places.
+- **Floats.** Rates are JSON numbers with up to 12 decimal places, so rates from a low-value base currency such as VND keep their digits.
 - The API's full reference is at [exchangerates.dev/docs](https://exchangerates.dev/docs/).
 
 ## Development
