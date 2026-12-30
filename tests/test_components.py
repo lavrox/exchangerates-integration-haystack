@@ -30,7 +30,7 @@ def test_rates_latest_sends_key_in_header(requests_mock):
     assert out == {"base": "USD", "as_of": "2026-12-22T00:00:00Z", "rates": {"EUR": 0.9}, "fallback_dates": {}}
     assert m.last_request.headers["X-API-Key"] == KEY
     assert KEY not in m.last_request.url
-    assert m.last_request.qs == {"symbols": ["eur,gbp"]}
+    assert m.last_request.qs == {"symbols": ["eur,gbp"], "decimal_places": ["12"]}
 
 
 def test_rates_historical_keeps_fallback_dates(requests_mock):
@@ -52,7 +52,15 @@ def test_rates_historical_keeps_fallback_dates(requests_mock):
 def test_rates_without_symbols_sends_none(requests_mock):
     m = requests_mock.get(f"{API}/v1/rates/latest/USD", **ok({"rates": {}}))
     ExchangeratesDevRates().run(base_currency="USD")
-    assert m.last_request.qs == {}
+    assert m.last_request.qs == {"decimal_places": ["12"]}
+
+
+def test_low_value_base_keeps_its_digits(requests_mock):
+    # Without decimal_places the API rounds this rate to 0.000001, almost double the real one.
+    requests_mock.get(f"{API}/v1/rates/latest/IRR", **ok({"rates": {"USD": 0.000001}}))
+    requests_mock.get(f"{API}/v1/rates/latest/IRR?decimal_places=12", **ok({"rates": {"USD": 0.000000512292}}))
+    out = ExchangeratesDevRates().run(base_currency="IRR", symbols=["USD"])
+    assert out["rates"] == {"USD": 0.000000512292}
 
 
 def test_converter(requests_mock):
@@ -62,13 +70,13 @@ def test_converter(requests_mock):
     )
     out = ExchangeratesDevConverter().run(amount=100, from_currency="usd", to_currency="eur")
     assert out == {"result": 93.55, "rate": 0.9355, "as_of": "d", "fallback_dates": {}}
-    assert m.last_request.qs == {}
+    assert m.last_request.qs == {"decimal_places": ["12"]}
 
 
 def test_converter_with_date_and_large_fractional_amount(requests_mock):
     m = requests_mock.get(f"{API}/v1/convert/USD/EUR/1234567.5", **ok({"rate": 1, "result": 1, "as_of": "d"}))
     ExchangeratesDevConverter().run(amount=1234567.5, from_currency="USD", to_currency="EUR", date="2026-12-18")
-    assert m.last_request.qs == {"date": ["2026-12-18"]}
+    assert m.last_request.qs == {"date": ["2026-12-18"], "decimal_places": ["12"]}
 
 
 @pytest.mark.parametrize(
@@ -100,7 +108,12 @@ def test_timeseries(requests_mock):
         base_currency="USD", symbols=["eur"], from_date="2026-12-17", to_date="2026-12-18"
     )
     assert out["rates"] == {"2026-12-17": {"EUR": 0.93}}
-    assert m.last_request.qs == {"start_date": ["2026-12-17"], "end_date": ["2026-12-18"], "symbols": ["eur"]}
+    assert m.last_request.qs == {
+        "start_date": ["2026-12-17"],
+        "end_date": ["2026-12-18"],
+        "symbols": ["eur"],
+        "decimal_places": ["12"],
+    }
 
 
 @pytest.mark.parametrize("symbols", [[], [""], [f"C{i:02d}" for i in range(11)]])
@@ -264,7 +277,7 @@ def test_path_values_are_encoded(requests_mock):
 
     m = requests_mock.get(re.compile(r"https://api\.exchangerates\.dev/v1/convert/.*"), **ok({"result": 1, "rate": 1}))
     ExchangeratesDevConverter().run(amount=5, from_currency="U/SD?x=1", to_currency="EUR")
-    assert m.last_request.qs == {}
+    assert m.last_request.qs == {"decimal_places": ["12"]}
     assert m.last_request.path.count("/") == 5  # nothing smuggled into the path
 
 
