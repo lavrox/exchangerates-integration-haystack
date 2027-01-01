@@ -55,12 +55,12 @@ def test_rates_without_symbols_sends_none(requests_mock):
     assert m.last_request.qs == {"decimal_places": ["12"]}
 
 
-def test_low_value_base_keeps_its_digits(requests_mock):
-    # Without decimal_places the API rounds this rate to 0.000001, almost double the real one.
-    requests_mock.get(f"{API}/v1/rates/latest/IRR", **ok({"rates": {"USD": 0.000001}}))
-    requests_mock.get(f"{API}/v1/rates/latest/IRR?decimal_places=12", **ok({"rates": {"USD": 0.000000512292}}))
-    out = ExchangeratesDevRates().run(base_currency="IRR", symbols=["USD"])
-    assert out["rates"] == {"USD": 0.000000512292}
+def test_small_rate_keeps_its_digits(requests_mock):
+    # The two replies are what the API gave on 31 Dec 2026 without and with decimal_places=12.
+    requests_mock.get(f"{API}/v1/rates/latest/JPY", **ok({"rates": {"KWD": 0.001920}}))
+    requests_mock.get(f"{API}/v1/rates/latest/JPY?decimal_places=12", **ok({"rates": {"KWD": 0.001919679856}}))
+    out = ExchangeratesDevRates().run(base_currency="JPY", symbols=["KWD"])
+    assert out["rates"] == {"KWD": 0.001919679856}
 
 
 def test_converter(requests_mock):
